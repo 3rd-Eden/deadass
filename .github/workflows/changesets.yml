@@ -31,5 +31,4 @@ jobs:
         with:
           script: npm run version-packages
           pr-title: Prepare the next deadass release
-          pr-draft: create
           commit-message: "chore: Update the deadass release version and changelog"

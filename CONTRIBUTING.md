@@ -29,7 +29,7 @@ Keep the [source map](docs/source-map.md), [license](LICENSE) and [notices](NOTI
 
 For a change that affects users, run `npm ci` and `npm run changeset`. Select a patch for a fix, a minor version for a new feature or a major version for a breaking change. Describe the effect on users. Include the new Markdown file in `.changeset/` with your change. Run `npm run changeset -- status` to check the pending release.
 
-On each push to `main` with pending changesets, [GitHub Actions](.github/workflows/changesets.yml) opens or updates a draft release pull request. The workflow runs `npm run version-packages` to consume the changesets, generate `CHANGELOG.md` and update `package.json`, both plugin manifests and the npm lockfile. Leave the version edits to this workflow.
+On each push to `main` with pending changesets, [GitHub Actions](.github/workflows/changesets.yml) opens a release pull request ready for review or updates the existing one. The workflow runs `npm run version-packages` to consume the changesets, generate `CHANGELOG.md` and update `package.json`, both plugin manifests and the npm lockfile. Leave the version edits to this workflow.
 
 In the repository settings under **Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**. The workflow only creates and updates the pull request.
 
