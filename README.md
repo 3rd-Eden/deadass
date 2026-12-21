@@ -6,7 +6,17 @@ With a plan in the conversation, send `$deadass complete my plan`. The plugin sa
 
 **“Done” leaves the ticket on the rail.** To close it, the agent must submit an audit with evidence for each requirement. The plugin checks the format. The agent checks the work.
 
-## Install from GitHub
+## Try the CLI from npm
+
+Use Node.js 24 or later with npm. In a trusted directory, run the [Deadass CLI](https://www.npmjs.com/package/deadass) without a global install.
+
+```sh
+npx deadass --help
+```
+
+You can [check an order and save the evidence](#check-the-evidence-from-the-cli) without a model call. To keep Codex working across turns, install the plugin.
+
+## Install the Codex plugin from GitHub
 
 Use Node.js 24 or later on your `PATH` and a local Codex build that supports plugins and hooks. Add the [Deadass repository](https://github.com/3rd-Eden/deadass) as a marketplace, then install the plugin.
 
@@ -15,7 +25,7 @@ codex plugin marketplace add 3rd-Eden/deadass
 codex plugin add deadass@deadass
 ```
 
-Start your message with `$deadass` or select the Deadass skill in Desktop. The prompt hook saves the objective before work begins. It uses the running plugin even if Desktop includes an older link. The agent must confirm the active objective through `request status`. If startup fails, check hook trust and the installed version before retrying.
+Start your message with `$deadass` or select the Deadass skill in Desktop. The prompt hook saves the objective before work begins. It uses the running plugin even if Desktop includes an older link. The agent must confirm the active objective through `npx deadass request status --session ID`. If startup fails, check hook trust and the installed version before retrying.
 
 Use `$deadass --budget 50000 verify the release` to set a token limit. Use `$deadass status`, `$deadass pause`, `$deadass resume`, `$deadass edit goal: revised objective` or `$deadass clear` for controls. Use `$deadass replace: new objective` only to explicitly replace unfinished work. Use `$deadass budget 75000` to change the limit. The prompt hook handles these controls. Model requests cannot apply them. Use `$deadass history` for the latest 64 lifecycle records. Treat the local operator CLI and access to plugin data as trusted. A plugin cannot isolate its files from an unrestricted shell.
 
@@ -30,19 +40,19 @@ codex plugin add deadass@deadass
 
 ## Install locally
 
-The plugin includes the CLI. You can use it before the first npm release and when you are offline. The npm reservation at version `0.0.0` has no CLI.
+The plugin includes a copy of the CLI for offline use. You can also build a local marketplace from the npm package.
 
 <details>
 <summary>Create a local marketplace</summary>
 
-Start in the source directory. Use npm to pack the source and create a private marketplace. Keep the marketplace directory while you use the plugin.
+Run these commands in a shell with npm and Codex on your `PATH`. Keep the marketplace directory while you use the plugin.
 
 ```sh
 market="$(mktemp -d "$HOME/deadass-local.XXXXXX")"
-archive="$(npm pack --silent --pack-destination "$market")"
+archive="$(npm pack deadass@latest --silent --pack-destination "$market")"
 mkdir -p "$market/deadass" "$market/.agents/plugins"
 tar -xzf "$market/$archive" -C "$market/deadass" --strip-components=1
-cp examples/marketplace/.agents/plugins/marketplace.json "$market/.agents/plugins/"
+cp "$market/deadass/examples/marketplace/.agents/plugins/marketplace.json" "$market/.agents/plugins/"
 codex plugin marketplace add "$market"
 codex plugin add deadass@deadass-local
 ```
@@ -75,7 +85,7 @@ The `38` is the character `8`. The final `0a` is one line feed. A file can look 
 
 ![The installed CLI starts the sesame order, rejects an empty audit, then records completion after the byte check.](skills/deadass/assets/order.gif)
 
-The [CLI example](#check-the-evidence-from-the-cli) repeats this order by hand. The recording shows selected JSON fields and omits the Node.js SQLite warning.
+The [CLI example](#check-the-evidence-from-the-cli) repeats this order by hand. The recording uses the installed `deadass` executable. The commands below run the same CLI with `npx deadass`. The recording shows selected JSON fields and omits the Node.js SQLite warning.
 
 ## Pause or change the order
 
@@ -90,7 +100,7 @@ Ask Codex to edit the goal if the order changes. Ask it to resume the goal when 
 
 A Desktop sidebar delegation can skip the prompt hook. In that case the skill runs `npx deadass request context` to obtain the current session from the installed hook. It checks status and starts a missing goal through the hook before task work. Missing confirmation stops the workflow.
 
-The skill runs `npx deadass request COMMAND --session ID` from the working directory. Read the current revision with `request status`. Include `--revision REV` on each mutation. Use `--revision none` for a new session. Editing, replacing, pausing and resuming invalidate old revisions. The skill uses a private temporary file for an objective, report or audit and passes its path with `--file`. The CLI queues a one-use `.deadass-request-*.json` file. The trusted `PostToolUse` hook reads the request, applies it and returns the result to Codex.
+The skill runs `npx deadass request COMMAND --session ID` from the working directory. Read the current revision with `npx deadass request status --session ID`. Include `--revision REV` on each mutation. Use `--revision none` for a new session. Editing, replacing, pausing and resuming invalidate old revisions. The skill uses a private temporary file for an objective, report or audit and passes its path with `--file`. The CLI queues a one-use `.deadass-request-*.json` file. The trusted `PostToolUse` hook reads the request, applies it and returns the result to Codex.
 
 A queued request still needs the hook. If a request file remains, check the hook review and the working directory. Inspect the file privately before removing it. Check the current goal before you retry.
 
@@ -116,25 +126,22 @@ Recheck a blocker each pass. Use the same key for the same condition. Three cons
 
 The CLI manages goal records. It cannot run a Codex turn. In this example you fill the order yourself, in a separate session without a model call. The commands use `jq` to show just the status. Install `jq` before you run them. Remove `| jq -r .status` to see the full JSON record.
 
-Use a fresh shell. The commands create a temporary directory and install the CLI from GitHub. They set a separate data directory for the example. This does not install the Codex plugin.
+Open a fresh shell. The commands use a temporary directory for the order and the goal database. The session name is `deli`. You can close the shell when you finish.
 
 ```sh
 demo="$(mktemp -d)"
 cd "$demo"
-printf '{"private":true}\n' > package.json
-npm install github:3rd-Eden/deadass
-export PATH="$PWD/node_modules/.bin:$PATH"
-export CODEX_THREAD_ID=deli PLUGIN_DATA="$PWD/data"
+export PLUGIN_DATA="$PWD/data"
 printf 'sesame=2\n' > order.txt
 printf '%s' 'Set order.txt to sesame=8 with one final LF. Check the bytes.' > goal.txt
-deadass start --file goal.txt | jq -r .status
+npx deadass start --session deli --file goal.txt | jq -r .status
 ```
 
 The result is `active`. Try to close the order with an empty audit.
 
 ```sh
-printf '[]' | deadass complete --file -
-deadass status | jq -r .status
+printf '[]' | npx deadass complete --session deli --file -
+npx deadass status --session deli | jq -r .status
 ```
 
 ```text
@@ -167,10 +174,10 @@ cat > audit.json <<'JSON'
 ]
 JSON
 printf 'sesame=8\n' | cmp - order.txt &&
-  deadass complete --file audit.json | jq -r .status
+  npx deadass complete --session deli --file audit.json | jq -r .status
 ```
 
-The result is `complete`. Run `deadass status` to read the saved evidence.
+The result is `complete`. Run `npx deadass status --session deli` to read the saved evidence.
 
 | Audit | What happens |
 | --- | --- |
@@ -181,7 +188,7 @@ Each entry needs nonempty `requirement` and `evidence` strings and `verified: tr
 
 ## Controls and limits
 
-For a real session, pass `--session ID` and `--data-dir PATH` to any direct command. They override `CODEX_THREAD_ID` and `PLUGIN_DATA`. If you omit the data directory and the environment variable, the CLI uses `~/.local/share/deadass`. A missing session ID is an error.
+The examples below use the `deli` session and the data directory from the CLI example. For a real session, replace `--session deli` with `--session ID` and supply `--data-dir PATH`. They override `CODEX_THREAD_ID` and `PLUGIN_DATA`. If you omit the data directory and the environment variable, the CLI uses `~/.local/share/deadass`. A missing session ID is an error.
 
 <details>
 <summary>Start, inspect, edit, pause, resume or clear a goal</summary>
@@ -190,13 +197,13 @@ Use `--file -` to read the objective or audit from standard input. Commands prin
 
 | Command | Effect |
 | --- | --- |
-| `deadass start --file goal.txt` | Save up to 4,000 Unicode code points. Use `--replace` only after you confirm replacement of an unfinished goal. |
-| `deadass status` | Read the record or print `null` if no goal exists. |
-| `deadass edit --file goal.txt` | Replace the objective and discard the old audit. Editing a completed or blocked objective pauses it. |
-| `deadass pause` | Stop automatic continuation and keep the goal. |
-| `deadass resume` | Reactivate a stopped goal. A completed goal cannot resume. |
-| `deadass complete --file audit.json` | Save the verified entries and mark the goal complete. |
-| `deadass clear` | Delete the goal and its evidence for this session. The CLI prints `null`. |
+| `npx deadass start --session deli --file goal.txt` | Save up to 4,000 Unicode code points. Use `--replace` only after you confirm replacement of an unfinished goal. |
+| `npx deadass status --session deli` | Read the record or print `null` if no goal exists. |
+| `npx deadass edit --session deli --file goal.txt` | Replace the objective and discard the old audit. Editing a completed or blocked objective pauses it. |
+| `npx deadass pause --session deli` | Stop automatic continuation and keep the goal. |
+| `npx deadass resume --session deli` | Reactivate a stopped goal. A completed goal cannot resume. |
+| `npx deadass complete --session deli --file audit.json` | Save the verified entries and mark the goal complete. |
+| `npx deadass clear --session deli` | Delete the goal and its evidence for this session. The CLI prints `null`. |
 
 </details>
 
@@ -207,13 +214,13 @@ Use `--budget N` on `start` or `edit` for a positive whole number of tokens. The
 - A failed attempt can recover on retry. An unresolved failure blocks the goal at Stop or session end. A reported usage limit stops the goal immediately.
 - During the limited turn the next covered task tool receives a denial with wrap-up instructions. An already prepared audit can still complete a budget-limited goal. Requests already running can add cost.
 - Status shows observed active seconds, child tokens and missing usage counts. The plugin attributes descendants when the host supplies agent relationships and attempt IDs. It cannot count unreported usage or guarantee that Codex starts a new turn when idle.
-- To save UTF-8 text with a goal, use `--attach PATH` on CLI start or objective edit. The total limit is 64 KiB. Read the snapshots with `deadass attachments` or `request attachments --session ID`. Edit the objective to replace old attachments. Desktop files are not copied automatically.
+- To save UTF-8 text with a goal, use `--attach PATH` on CLI start or objective edit. The total limit is 64 KiB. Read the snapshots with `npx deadass attachments --session deli` or `npx deadass request attachments --session ID`. Edit the objective to replace old attachments. Desktop files are not copied automatically.
 
 Check that your build reports `PostModelRequest` before relying on a budget. A missing event gives the plugin no usage signal to check.
 
 ## Status and help
 
-The current source version is 0.2.0. The project verified automatic continuation in Codex CLI `0.179.0-alpha.5.1`. Node.js 24.9.0 can print an experimental SQLite warning. If the goal does not start, check `node` on `PATH`, write access and hook trust first.
+Run `npm view deadass version` to check the latest release on npm. The project verified automatic continuation in Codex CLI `0.179.0-alpha.5.1`. Node.js 24.9.0 can print an experimental SQLite warning. If the goal does not start, check `node` on `PATH`, write access and hook trust first.
 
 [Report an issue](https://github.com/3rd-Eden/deadass/issues) without private goal data. For tests and development, see the contributor guide, `CONTRIBUTING.md`, in the [source repository](https://github.com/3rd-Eden/deadass).
 
