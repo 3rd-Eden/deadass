@@ -1,0 +1,222 @@
+# ![deadass Codex plugin](skills/deadass/assets/header.webp)
+
+**Keep a Codex goal going across turns on the model you chose.** If Codex edits the code and stops before it runs the tests, you can skip the next “keep going.”
+
+With a plan in the conversation, send `$deadass complete my plan`. The plugin saves the full goal for this session. Its Stop hook can request another turn while the goal is active. Codex controls the model, reasoning effort, permissions and scheduling.
+
+**“Done” leaves the ticket on the rail.** To close it, the agent must submit an audit with evidence for each requirement. The plugin checks the format. The agent checks the work.
+
+## Install from GitHub
+
+Use Node.js 24 or later on your `PATH` and a local Codex build that supports plugins and hooks. Add the [Deadass repository](https://github.com/3rd-Eden/deadass) as a marketplace, then install the plugin.
+
+```sh
+codex plugin marketplace add 3rd-Eden/deadass
+codex plugin add deadass@deadass
+```
+
+Start your message with `$deadass` or select the Deadass skill in Desktop. The prompt hook saves the objective before work begins. It uses the running plugin even if Desktop includes an older link. The agent must confirm the active objective through `request status`. If startup fails, check hook trust and the installed version before retrying.
+
+Use `$deadass --budget 50000 verify the release` to set a token limit. Use `$deadass status`, `$deadass pause`, `$deadass resume`, `$deadass edit goal: revised objective` or `$deadass clear` for controls. Use `$deadass replace: new objective` only to explicitly replace unfinished work. Use `$deadass budget 75000` to change the limit. The prompt hook handles these controls. Model requests cannot apply them. Use `$deadass history` for the latest 64 lifecycle records. Treat the local operator CLI and access to plugin data as trusted. A plugin cannot isolate its files from an unrestricted shell.
+
+Open `/hooks` in Codex CLI. Review the [eleven hook commands](hooks/hooks.json) and the [script they run](hooks/handle.mjs) before you trust them. Review changed commands again after updates. Desktop offers **Review hooks** or **Settings → Hooks**. See [Codex plugin setup](https://developers.openai.com/plugins/build/plugins) for the trust steps.
+
+To refresh the marketplace after a release, run the following command and reinstall the plugin if needed.
+
+```sh
+codex plugin marketplace upgrade deadass
+codex plugin add deadass@deadass
+```
+
+## Install locally
+
+The npm package named `deadass` is an unrelated placeholder. For development, start in the source directory.
+
+<details>
+<summary>Create a local marketplace</summary>
+
+Start in the source directory. Use npm to pack the source and create a private marketplace. Keep the marketplace directory while you use the plugin.
+
+```sh
+market="$(mktemp -d "$HOME/deadass-local.XXXXXX")"
+archive="$(npm pack --silent --pack-destination "$market")"
+mkdir -p "$market/deadass" "$market/.agents/plugins"
+tar -xzf "$market/$archive" -C "$market/deadass" --strip-components=1
+cp examples/marketplace/.agents/plugins/marketplace.json "$market/.agents/plugins/"
+codex plugin marketplace add "$market"
+codex plugin add deadass@deadass-local
+```
+
+</details>
+
+## Quick start
+
+In an empty directory, make a bagel order with two sesame bagels.
+
+```sh
+printf 'sesame=2\n' > order.txt
+```
+
+Open Codex in that directory. Pick your model and send this as a message.
+
+> `$deadass Set order.txt to sesame=8 with one final LF. Check the bytes.`
+
+The whole message after `$deadass` becomes the goal. The skill asks Codex to change the file, check it and record the evidence. Run this in the same directory to check the result yourself.
+
+```sh
+od -An -tx1 order.txt
+```
+
+```text
+73 65 73 61 6d 65 3d 38 0a
+```
+
+The `38` is the character `8`. The final `0a` is one line feed. A file can look right in your editor and still be one byte short.
+
+![The installed CLI starts the sesame order, rejects an empty audit, then records completion after the byte check.](skills/deadass/assets/order.gif)
+
+The [CLI example](#check-the-evidence-from-the-cli) repeats this order by hand. The recording shows selected JSON fields and omits the Node.js SQLite warning.
+
+## Pause or change the order
+
+![A new message pauses the order. An explicit resume returns it to active with the same ticket.](skills/deadass/assets/pause-resume.webp)
+
+A new message or an interrupt pauses an active goal when Codex reports the event. **Asking for status in chat is a new message too.** To inspect the goal without sending a message, use the CLI with the same session ID and data directory.
+
+Ask Codex to edit the goal if the order changes. Ask it to resume the goal when you are ready. Reopening the session loads the record and leaves a paused goal paused. Codex decides when to run a turn. If a prompt arrives during a Stop event, the plugin cannot guarantee which runs first.
+
+<details>
+<summary>Where the goal lives and how to recover a missing hook result</summary>
+
+A Desktop sidebar delegation can skip the prompt hook. In that case the skill runs `node 'CLI' request context` to obtain the current session from the installed hook. It checks status and starts a missing goal through the hook before task work. Missing confirmation stops the workflow.
+
+The skill runs `deadass request COMMAND --session ID` from the working directory. Read the current revision with `request status`. Include `--revision REV` on each mutation. Use `--revision none` for a new session. Editing, replacing, pausing and resuming invalidate old revisions. The skill uses a private temporary file for an objective, report or audit and passes its path with `--file`. The CLI queues a one-use `.deadass-request-*.json` file. The trusted `PostToolUse` hook reads the request, applies it and returns the result to Codex.
+
+A queued request still needs the hook. If a request file remains, check the hook review and the working directory. Inspect the file privately before removing it. Check the current goal before you retry.
+
+Run each request alone with the exact installed CLI path and session ID supplied by the hook. Do setup, verification and cleanup in separate shell calls. The hook ignores shell examples and chained commands. Use request status to read the objective, status, usage, budget, reason, audit and blocker information. Other commands return only the fields needed for that operation.
+
+Keep these files and the plugin's `PLUGIN_DATA` directory private. The SQLite database `goals.sqlite` stores objectives and audit evidence. The CLI needs access to the same directory to see the plugin's goals.
+
+</details>
+
+## Report an unfinished pass
+
+Use one report before ending an unfinished pass. Substitute the hook values for CLI, ID and REV and provide a private JSON file at PATH.
+
+| Command | File contents |
+|---|---|
+| `node 'CLI' request progress --session 'ID' --revision 'REV' --file 'PATH'` | `{"evidence":"Verified the migration against all 12 fixtures"}` |
+| `node 'CLI' request wait --session 'ID' --revision 'REV' --file 'PATH'` | `{"handle":"42","evidence":"ps -p 42 returned PID 42"}` |
+| `node 'CLI' request blocked --session 'ID' --revision 'REV' --file 'PATH'` | `{"key":"missing input","evidence":"The required input file is absent"}` |
+
+Recheck a blocker each pass. Use the same key for the same condition. Three consecutive passes with that blocker stop the goal. Duplicate reports in one pass count once. Resume starts a fresh count. Three automatic passes without new progress or a verified wait block the goal. A status message or a tool call alone cannot reset the count. The model must verify progress and poll a live handle before reporting a wait. A progress report needs a new tool observation. For waits, use `ps -p PID` or `kill -0 PID` in the same pass. The hook checks the reported PID and result. Unsupported polls cannot establish a wait. The plugin cannot prove the meaning of arbitrary evidence.
+
+## Check the evidence from the CLI
+
+The CLI manages goal records. It cannot run a Codex turn. In this example you fill the order yourself, in a separate session without a model call. The commands use `jq` to show just the status. Install `jq` before you run them. Remove `| jq -r .status` to see the full JSON record.
+
+Use a fresh shell. The commands create a temporary directory and install the CLI from GitHub. They set a separate data directory for the example. This does not install the Codex plugin.
+
+```sh
+demo="$(mktemp -d)"
+cd "$demo"
+printf '{"private":true}\n' > package.json
+npm install github:3rd-Eden/deadass
+export PATH="$PWD/node_modules/.bin:$PATH"
+export CODEX_THREAD_ID=deli PLUGIN_DATA="$PWD/data"
+printf 'sesame=2\n' > order.txt
+printf '%s' 'Set order.txt to sesame=8 with one final LF. Check the bytes.' > goal.txt
+deadass start --file goal.txt | jq -r .status
+```
+
+The result is `active`. Try to close the order with an empty audit.
+
+```sh
+printf '[]' | deadass complete --file -
+deadass status | jq -r .status
+```
+
+```text
+deadass: A nonempty evidence audit is required
+active
+```
+
+Change the count and check the bytes against the quick start.
+
+```sh
+printf 'sesame=8\n' > order.txt
+od -An -tx1 order.txt
+```
+
+If the bytes match, record both checks. The final comparison stops the completion command if the file has changed.
+
+```sh
+cat > audit.json <<'JSON'
+[
+  {
+    "requirement": "Set the sesame count to 8.",
+    "evidence": "order.txt reads sesame=8.",
+    "verified": true
+  },
+  {
+    "requirement": "Verify the bytes and one final LF.",
+    "evidence": "od -An -tx1 order.txt printed 73 65 73 61 6d 65 3d 38 0a.",
+    "verified": true
+  }
+]
+JSON
+printf 'sesame=8\n' | cmp - order.txt &&
+  deadass complete --file audit.json | jq -r .status
+```
+
+The result is `complete`. Run `deadass status` to read the saved evidence.
+
+| Audit | What happens |
+| --- | --- |
+| <img src="skills/deadass/assets/empty.png" width="92" alt="Blank receipt"> | **Empty array** · The command fails. The order stays `active`. |
+| <img src="skills/deadass/assets/complete.png" width="92" alt="Both checks on the order ticket"> | **Both checks recorded** · The goal is `complete`. The Stop hook lets the turn end. |
+
+Each entry needs nonempty `requirement` and `evidence` strings and `verified: true`. The CLI checks the format. It cannot tell if you skipped a requirement or invented a result. Compare the audit with the full objective.
+
+## Controls and limits
+
+For a real session, pass `--session ID` and `--data-dir PATH` to any direct command. They override `CODEX_THREAD_ID` and `PLUGIN_DATA`. If you omit the data directory and the environment variable, the CLI uses `~/.local/share/deadass`. A missing session ID is an error.
+
+<details>
+<summary>Start, inspect, edit, pause, resume or clear a goal</summary>
+
+Use `--file -` to read the objective or audit from standard input. Commands print the resulting goal as JSON. Errors go to standard error and return a nonzero exit code.
+
+| Command | Effect |
+| --- | --- |
+| `deadass start --file goal.txt` | Save up to 4,000 Unicode code points. Use `--replace` only after you confirm replacement of an unfinished goal. |
+| `deadass status` | Read the record or print `null` if no goal exists. |
+| `deadass edit --file goal.txt` | Replace the objective and discard the old audit. Editing a completed or blocked objective pauses it. |
+| `deadass pause` | Stop automatic continuation and keep the goal. |
+| `deadass resume` | Reactivate a stopped goal. A completed goal cannot resume. |
+| `deadass complete --file audit.json` | Save the verified entries and mark the goal complete. |
+| `deadass clear` | Delete the goal and its evidence for this session. The CLI prints `null`. |
+
+</details>
+
+Use `--budget N` on `start` or `edit` for a positive whole number of tokens. The default has no budget. Set `DEADASS_MAX_TOKENS` in the environment that starts Codex to supply a default and upper limit. It must be a positive safe integer. The plugin counts uncached input plus output once per reported request attempt. It checks usage **after** the request, so the total can exceed the limit.
+
+- At the limit the goal becomes `budget_limited`. Raise the budget before you resume.
+- If Codex reports unknown usage for a budgeted goal, the goal becomes `usage_limited`. Without a budget, unknown usage alone lets it continue.
+- A failed attempt can recover on retry. An unresolved failure blocks the goal at Stop or session end. A reported usage limit stops the goal immediately.
+- During the limited turn the next covered task tool receives a denial with wrap-up instructions. An already prepared audit can still complete a budget-limited goal. Requests already running can add cost.
+- Status shows observed active seconds, child tokens and missing usage counts. The plugin attributes descendants when the host supplies agent relationships and attempt IDs. It cannot count unreported usage or guarantee that Codex starts a new turn when idle.
+- To save UTF-8 text with a goal, use `--attach PATH` on CLI start or objective edit. The total limit is 64 KiB. Read the snapshots with `deadass attachments` or `request attachments --session ID`. Edit the objective to replace old attachments. Desktop files are not copied automatically.
+
+Check that your build reports `PostModelRequest` before relying on a budget. A missing event gives the plugin no usage signal to check.
+
+## Status and help
+
+The current source version is 0.2.0. The project verified automatic continuation in Codex CLI `0.179.0-alpha.5.1`. Node.js 24.9.0 can print an experimental SQLite warning. If the goal does not start, check `node` on `PATH`, write access and hook trust first.
+
+[Report an issue](https://github.com/3rd-Eden/deadass/issues) without private goal data. For tests and development, see the contributor guide, `CONTRIBUTING.md`, in the [source repository](https://github.com/3rd-Eden/deadass).
+
+## License
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE), [upstream notices](LICENSES/upstream-NOTICE.txt) and the [source map](docs/source-map.md) for the Codex sources and adaptations.

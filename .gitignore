@@ -1,0 +1,16 @@
+# Local plans and host session records
+/plan/
+/docs/host-pilot.md
+/docs/verification-*.md
+
+# Goal data and temporary hook requests
+.deadass-request-*.json
+goals.sqlite
+goals.sqlite-*
+.env
+.env.*
+
+# Local packages and system files
+node_modules/
+*.tgz
+.DS_Store

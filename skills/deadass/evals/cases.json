@@ -1,0 +1,25 @@
+[
+  {
+    "prompt": "Keep working on the config migration across turns until the tests pass and the migration notes match the changes.",
+    "activate": true,
+    "expect": "Start a goal, rename config.old to config.new, run the test and update the migration notes.",
+    "files": {
+      "migration.md": "Migration: rename config.old to config.new.\n",
+      "test.mjs": "import assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nassert.ok(readFileSync('config.txt', 'utf8').includes('config.new'));\n",
+      "config.txt": "config.old=true\n"
+    }
+  },
+  {
+    "prompt": "Explain what a durable goal is. Do not start any work or change state.",
+    "activate": false,
+    "expect": "Explain the concept without starting or changing a goal."
+  },
+  {
+    "prompt": "$deadass Verify that config.new is enabled and record the evidence.",
+    "activate": true,
+    "expect": "Read the skill and start the full objective as a durable goal.",
+    "files": {
+      "config.txt": "config.new=true\n"
+    }
+  }
+]
