@@ -12,6 +12,7 @@ Use Node.js 24 or later with npm. In a trusted directory, run the [Deadass CLI](
 
 ```sh
 npx deadass --help
+npx deadass start --help
 ```
 
 You can [check an order and save the evidence](#check-the-evidence-from-the-cli) without a model call. To keep Codex working across turns, install the plugin.
@@ -91,7 +92,21 @@ The [CLI example](#check-the-evidence-from-the-cli) repeats this order by hand. 
 
 ![A new message pauses the order. An explicit resume returns it to active with the same ticket.](skills/deadass/assets/pause-resume.webp)
 
-A new message or an interrupt pauses an active goal when Codex reports the event. **Asking for status in chat is a new message too.** To inspect the goal without sending a message, use the CLI with the same session ID and data directory.
+A new message or an interrupt pauses an active goal when Codex reports the event. **Asking for status in chat is a new message too.** To inspect progress without pausing, open a separate terminal on the same machine and run the following command.
+
+```sh
+npx deadass sessions
+```
+
+Each row shows the session ID, data directory, status and last update time. Keep these details private. The list omits objectives and evidence. It checks the current Codex profile under `CODEX_HOME` (default `~/.codex`), the standalone store and `PLUGIN_DATA`. For a custom location, run `npx deadass sessions --data-dir PATH`.
+
+Copy `sessionId` and `dataDir` from the same row. Replace ID and PATH below. A result of `null` means that directory has no goal for that ID. Check both values before starting a replacement.
+
+```sh
+npx deadass status --session 'ID' --data-dir 'PATH'
+```
+
+Compare `objective` with the latest request. For a completed goal, match each requirement in `audit` to the actual output of the latest checks. For example, a test result from before the last edit cannot verify that edit.
 
 Ask Codex to edit the goal if the order changes. Ask it to resume the goal when you are ready. Reopening the session loads the record and leaves a paused goal paused. Codex decides when to run a turn. If a prompt arrives during a Stop event, the plugin cannot guarantee which runs first.
 
@@ -124,7 +139,7 @@ Recheck a blocker each pass. Use the same key for the same condition. Three cons
 
 ## Check the evidence from the CLI
 
-The CLI manages goal records. It cannot run a Codex turn. In this example you fill the order yourself, in a separate session without a model call. The commands use `jq` to show just the status. Install `jq` before you run them. Remove `| jq -r .status` to see the full JSON record.
+The CLI manages goal records. It cannot run a Codex turn. In this example you fill the order yourself, in a separate session without a model call. The commands print the full JSON record. In scripts, check the CLI exit code before processing JSON. A pipeline can hide an error if its last command succeeds.
 
 Open a fresh shell. The commands use a temporary directory for the order and the goal database. The session name is `deli`. You can close the shell when you finish.
 
@@ -134,22 +149,21 @@ cd "$demo"
 export PLUGIN_DATA="$PWD/data"
 printf 'sesame=2\n' > order.txt
 printf '%s' 'Set order.txt to sesame=8 with one final LF. Check the bytes.' > goal.txt
-npx deadass start --session deli --file goal.txt | jq -r .status
+npx deadass start --session deli --file goal.txt
 ```
 
-The result is `active`. Try to close the order with an empty audit.
+Check that `status` is `active`. Try to close the order with an empty audit.
 
 ```sh
 printf '[]' | npx deadass complete --session deli --file -
-npx deadass status --session deli | jq -r .status
+npx deadass status --session deli
 ```
 
 ```text
-deadass: A nonempty evidence audit is required
-active
+deadass: A nonempty evidence audit is required. Include requirement, evidence and verified for each entry. See npx deadass complete --help.
 ```
 
-Change the count and check the bytes against the quick start.
+The failed command returns exit code 1. The next command shows that the goal is still `active`. Change the count and check the bytes against the quick start.
 
 ```sh
 printf 'sesame=8\n' > order.txt
@@ -174,10 +188,10 @@ cat > audit.json <<'JSON'
 ]
 JSON
 printf 'sesame=8\n' | cmp - order.txt &&
-  npx deadass complete --session deli --file audit.json | jq -r .status
+  npx deadass complete --session deli --file audit.json
 ```
 
-The result is `complete`. Run `npx deadass status --session deli` to read the saved evidence.
+Check that `status` is `complete`. Run `npx deadass status --session deli` to read the saved evidence.
 
 | Audit | What happens |
 | --- | --- |
@@ -188,7 +202,9 @@ Each entry needs nonempty `requirement` and `evidence` strings and `verified: tr
 
 ## Controls and limits
 
-The examples below use the `deli` session and the data directory from the CLI example. For a real session, replace `--session deli` with `--session ID` and supply `--data-dir PATH`. They override `CODEX_THREAD_ID` and `PLUGIN_DATA`. If you omit the data directory and the environment variable, the CLI uses `~/.local/share/deadass`. A missing session ID is an error.
+The examples below use the `deli` session and the data directory from the CLI example. For a real session, replace `--session deli` with `--session ID` and supply `--data-dir PATH`. They override `CODEX_THREAD_ID` and `PLUGIN_DATA`. If you omit the data directory and the environment variable, the CLI uses `~/.local/share/deadass`. Use `npx deadass sessions` to find both values.
+
+**Use chat for Codex controls.** When the session matches `CODEX_THREAD_ID`, the CLI reserves pause, resume, edit, clear and replacement for the user in Codex. An explicit matching `--session` still has this restriction. Send `$deadass pause` or `$deadass resume` in Codex. For a standalone demo, open a separate shell without `CODEX_THREAD_ID` and pass the same `--session` and `--data-dir`.
 
 <details>
 <summary>Start, inspect, edit, pause, resume or clear a goal</summary>
@@ -207,7 +223,7 @@ Use `--file -` to read the objective or audit from standard input. Commands prin
 
 </details>
 
-Use `--budget N` on `start` or `edit` for a positive whole number of tokens. The default has no budget. Set `DEADASS_MAX_TOKENS` in the environment that starts Codex to supply a default and upper limit. It must be a positive safe integer. The plugin counts uncached input plus output once per reported request attempt. It checks usage **after** the request, so the total can exceed the limit.
+Use `--budget N` on `start`, `edit` or `resume` for a positive whole number of tokens. For example, `npx deadass resume --session deli --budget 8000` resumes a paused demo with a total ceiling of 8,000 tokens. Tokens already used still count. An invalid limit leaves the goal unchanged. Plain `resume` keeps the previous ceiling. The default has no budget. Set `DEADASS_MAX_TOKENS` in the environment that starts Codex to supply a default and upper limit. It must be a positive safe integer. The plugin counts uncached input plus output once per reported request attempt. It checks usage **after** the request, so the total can exceed the limit.
 
 - At the limit the goal becomes `budget_limited`. Raise the budget before you resume.
 - If Codex reports unknown usage for a budgeted goal, the goal becomes `usage_limited`. Without a budget, unknown usage alone lets it continue.

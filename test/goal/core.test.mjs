@@ -67,6 +67,11 @@ test('budget counts attempts once and stops at the limit', async t => {
   assert.equal(limit.goal.tokensUsed, 10);
   assert.equal(limit.goal.status, 'budget_limited');
   assert.equal((await call({ type: 'turn_stop', turn_id: 'a' })).directive.kind, 'stop');
+  assert.equal((await call({ type: 'resume', tokenBudget: 9 })).goal.status, 'budget_limited');
+  const resumed = await call({ type: 'resume', tokenBudget: 11 });
+  assert.equal(resumed.goal.status, 'active');
+  assert.equal(resumed.goal.tokensUsed, 10);
+  assert.equal((await call(usage('request-3', 1))).goal.status, 'budget_limited');
 });
 
 test('missing usage stops a budgeted goal and permits an unbudgeted model', async t => {

@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, open } from 'node:fs/promises';
+import { lstat, mkdir, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join } from 'node:path';
 
@@ -74,6 +74,26 @@ export async function transaction(dataDir, sessionId, change, event = {}) {
     }
     db.exec('COMMIT');
     return result;
+  } finally {
+    db.close();
+  }
+}
+
+/** Read session metadata from an existing goal store without opening a write transaction. */
+export async function listSessions(dataDir) {
+  const path = join(dataDir, 'goals.sqlite');
+  const file = await lstat(path).catch(function missingStore(error) {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!file?.isFile() || !file.size) return [];
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return db.prepare(`
+      SELECT session_id AS sessionId, ? AS dataDir,
+             json_extract(record, '$.status') AS status,
+             json_extract(record, '$.updatedAt') AS updatedAt
+      FROM goals
+    `).all(dataDir);
   } finally {
     db.close();
   }

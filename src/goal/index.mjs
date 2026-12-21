@@ -37,7 +37,9 @@ function checkBudget(goal) {
 }
 
 function auditComplete(audit) {
-  if (!Array.isArray(audit) || !audit.length) throw new Error('A nonempty evidence audit is required');
+  if (!Array.isArray(audit) || !audit.length)
+    throw new Error('A nonempty evidence audit is required. Include requirement, evidence and verified for each entry. ' +
+      'See npx deadass complete --help.');
   for (const item of audit) {
     requireText(item?.requirement, 'audit requirement');
     requireText(item?.evidence, 'audit evidence');
@@ -107,7 +109,15 @@ function apply(goal, sessionId, event) {
         break;
       case 'resume':
         if (goal.status === 'complete') throw new Error('A complete goal cannot be resumed');
-        if (goal.status === 'active') { changed = false; break; }
+        if (event.tokenBudget !== undefined) {
+          if (event.tokenBudget === null) throw new Error('Resume requires a positive token budget');
+          goal.tokenBudget = budget(event.tokenBudget);
+        }
+        if (goal.status === 'active') {
+          changed = event.tokenBudget !== undefined;
+          directive = checkBudget(goal);
+          break;
+        }
         goal.toolActivity = [];
         goal.status = 'active';
         goal.reason = null;
@@ -283,7 +293,7 @@ function transition(current, sessionId, event) {
   const { goal } = result;
   if (!goal) return result;
   const control = ['edit', 'resume', 'pause', 'interrupt', 'user_prompt'].includes(event.type);
-  if (control && (event.type === 'edit' || goal.status !== prior)) {
+  if (control && (event.type === 'edit' || event.tokenBudget !== undefined || goal.status !== prior)) {
     goal.revision = randomUUID();
     goal.confirmedTurn = null;
     goal.pendingFailure = null;
@@ -323,6 +333,7 @@ export async function readGoal({ dataDir, sessionId }) {
 
 /** Apply an event and validate the caller's revision in the same transaction. */
 export async function applyGoalEvent({ dataDir, sessionId, event }) {
-  return transaction(dataDir, sessionId, (goal, child) =>
-    transition(goal, sessionId, { ...event, child }), event);
+  return transaction(dataDir, sessionId, function applySessionEvent(goal, child) {
+    return transition(goal, sessionId, { ...event, child });
+  }, event);
 }

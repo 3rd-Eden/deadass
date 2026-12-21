@@ -25,7 +25,7 @@ Each event has a `type` field. Fields below are in addition to `type`.
 | `start` | `objective` is nonempty text of at most 4000 Unicode code points. `tokenBudget` is an optional positive safe integer or null. Set `replace: true` to replace an unfinished goal. A complete goal needs no confirmation. |
 | `edit` | Supply `objective`, `tokenBudget`, or both. An edited complete or blocked goal becomes paused. The record's `objectiveUpdate` contains the adapted objective-change message. Resume explicitly if needed. |
 | `pause` | Pause active work. |
-| `resume` | Resume a stopped goal and reset blocker and empty-turn counts. A complete goal cannot resume. A budget at its limit stops again. |
+| `resume` | Resume a stopped goal and reset blocker and empty-turn counts. A complete goal cannot resume. Optional `tokenBudget` sets a positive total ceiling before work resumes. A budget at its limit stops again. |
 | `clear` | Remove the session goal. |
 | `complete` | Supply `audit`, a nonempty array of `{ requirement, evidence, verified: true }`. Each requirement and its current evidence must be nonempty text. Include every requirement of the full objective. The caller must establish that the evidence proves each requirement. |
 | `blocked` | Supply `report: { key, evidence }` once on each affected pass, including the first. Each unique Stop separates passes. Use the same key for the same real impasse. Three consecutive goal turns with that blocker stop the goal. Resume starts a new audit. |
