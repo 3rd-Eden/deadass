@@ -1,39 +1,70 @@
 name: Publish deadass to npm
 
 on:
-  release:
-    types: [published]
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      release_pr:
+        description: Merged Changesets pull request number
+        required: true
+        type: string
 
-permissions:
-  contents: read
+concurrency:
+  group: publish-deadass
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   publish:
-    if: github.repository == '3rd-Eden/deadass' && !github.event.release.prerelease
+    if: >-
+      github.repository == '3rd-Eden/deadass' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.pull_request.merged &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'changeset-release/main'))
     runs-on: ubuntu-latest
     environment: npm
     permissions:
-      contents: read
+      contents: write
+      pull-requests: read
       id-token: write
     steps:
+      - name: Verify the merged Changesets pull request
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.release_pr || github.event.pull_request.number }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -er '
+            select(.merged and .base.ref == "main" and .head.ref == "changeset-release/main"
+              and .head.repo.full_name == .base.repo.full_name and .user.login == "github-actions[bot]")
+            | .merge_commit_sha')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ steps.release.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Check the release tag and plugin versions
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+      - name: Check the release version and extract the changelog
         run: |
           node <<'NODE'
           const assert = require('node:assert/strict');
           const { name, version } = require('./package.json');
           assert.equal(name, 'deadass');
           assert.match(version, /^\d+\.\d+\.\d+$/);
-          assert.equal(process.env.RELEASE_TAG, 'v' + version);
+          const fs = require('node:fs');
+          const [current] = fs.readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).slice(1);
+          assert.ok(current?.startsWith(version + '\n'));
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/notes.md', current.slice(version.length).trim());
+          fs.appendFileSync(process.env.GITHUB_ENV, 'TAG=v' + version + '\n');
           for (const path of ['./plugin.json', './.codex-plugin/plugin.json']) {
             const plugin = require(path);
             assert.equal(plugin.name, name);
@@ -46,5 +77,19 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           npm install --prefix "$RUNNER_TEMP/consumer" --offline --no-audit --no-fund "$RUNNER_TEMP"/deadass-*.tgz
           DEADASS_PLUGIN_ROOT="$RUNNER_TEMP/consumer/node_modules/deadass" npm test
+      - name: Create the tag and GitHub Release at the merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          existing=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
+          if [[ -n "$existing" && "$existing" != "$SHA" ]]; then
+            echo "::error::$TAG already points to a different commit"
+            exit 1
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$SHA"
       - name: Publish the tested archive with npm trusted publishing
         run: npm publish "$RUNNER_TEMP"/deadass-*.tgz --access public --provenance

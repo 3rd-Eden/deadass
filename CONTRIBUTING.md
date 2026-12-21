@@ -46,6 +46,7 @@ Before the first release, configure [npm trusted publishing](https://docs.npmjs.
 Use the `npm` environment in GitHub to control release approvals. The GitHub-hosted runner uses OIDC. No npm token is necessary.
 
 1. Review the changelog and versions in the release pull request. Run `npm test` and `npm pack --dry-run`. Merge the release pull request when ready. The plugin marketplace reads the repository.
-2. Publish a GitHub Release from the merged commit with the tag `v` followed by the package version, for example `v0.3.0`. Drafts, plain tag pushes and prereleases do not publish to npm.
-3. Check [the npm workflow](.github/workflows/publish.yml). It verifies the tag and both plugin manifests, tests the source and installed archive, then publishes that archive with provenance.
-4. Check `npm view deadass version` and run `npx deadass --help` in an empty directory. If publication fails, check npm for the version before you retry.
+2. Check [the npm workflow](.github/workflows/publish.yml). Merging the Changesets pull request starts it. The workflow verifies the merge and manifest versions, tests the source and installed archive, creates a tag and GitHub Release at the merge commit, then publishes the tested archive to npm with provenance.
+3. Check `npm view deadass version` and run `npx deadass --help` in an empty directory.
+
+If publication fails, check whether npm already has the version. If it is absent, correct the failure and rerun the job. To use an updated workflow, run **Publish deadass to npm** on `main` and supply the merged Changesets pull request number. The workflow reuses a tag only if it points to the same merge commit.
