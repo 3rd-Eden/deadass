@@ -1,6 +1,6 @@
 {
   "name": "deadass",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Keep a Codex goal active across turns on your chosen model. Use local hooks and a Node.js CLI to track progress and record evidence for each requirement.",
   "keywords": [
     "codex",

@@ -1,1 +1,1 @@
-{"name":"deadass","version":"0.2.0","description":"Keep a goal active across Codex turns on your chosen model. Pause, resume and record evidence for each requirement.","skills":"./skills/","hooks":"./hooks/hooks.json"}
+{"name":"deadass","version":"0.3.0","description":"Keep a goal active across Codex turns on your chosen model. Pause, resume and record evidence for each requirement.","skills":"./skills/","hooks":"./hooks/hooks.json"}
