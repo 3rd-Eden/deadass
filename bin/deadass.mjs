@@ -44,7 +44,6 @@ try {
     content = '';
     for await (const chunk of process.stdin) content += chunk;
   } else if (options.file) content = await readFile(options.file, 'utf8');
-  const tokenBudget = options.budget === undefined ? undefined : Number(options.budget);
   if (!commands.includes(command)) throw new Error('Unknown command. ' + usage);
   const event = { type: command, expectedRevision: options.revision };
   if (files.length) {
@@ -60,7 +59,12 @@ try {
   }
   if (command === 'start' || command === 'edit') {
     if (content !== undefined) event.objective = content;
-    if (tokenBudget !== undefined) event.tokenBudget = tokenBudget;
+    if (options.budget !== undefined) {
+      const tokenBudget = Number(options.budget);
+      if (!Number.isSafeInteger(tokenBudget) || tokenBudget <= 0)
+        throw new RangeError('--budget must be a positive safe integer');
+      event.tokenBudget = tokenBudget;
+    }
     if (command === 'start') event.replace = options.replace === true;
   } else if (['complete', 'blocked', 'progress', 'wait'].includes(command)) {
     if (content === undefined) throw new Error('Supply --file PATH or --file -');

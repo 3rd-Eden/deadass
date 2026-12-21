@@ -135,6 +135,17 @@ test('status text, repeated evidence and unrelated tools cannot sustain an idle 
   assert.equal((await request('status')).status, 'blocked');
 });
 
+test('invalid budgets allow a corrected start', async function rejectInvalidBudgets(t) {
+  const { request } = await session(t);
+  for (const value of ['invalid', 'Infinity', '0', '-1', '1.5', '9007199254740992']) {
+    await assert.rejects(request('start', 'Check', ['--budget', value]), /--budget must be a positive safe integer/);
+  }
+  assert.equal(await request('status'), null);
+  const goal = await request('start', 'Check', ['--budget', '3']);
+  assert.equal(goal.status, 'active');
+  assert.equal(goal.tokenBudget, 3);
+});
+
 test('user controls and budget stops survive the public request path', async t => {
   const { request, stop, hook, usage, control } = await session(t);
   await request('start', 'Check', ['--budget', '3']);
