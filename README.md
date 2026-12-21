@@ -30,7 +30,7 @@ codex plugin add deadass@deadass
 
 ## Install locally
 
-The npm package named `deadass` is an unrelated placeholder. For development, start in the source directory.
+The plugin includes the CLI. You can use it before the first npm release and when you are offline. The npm reservation at version `0.0.0` has no CLI.
 
 <details>
 <summary>Create a local marketplace</summary>
@@ -88,13 +88,13 @@ Ask Codex to edit the goal if the order changes. Ask it to resume the goal when 
 <details>
 <summary>Where the goal lives and how to recover a missing hook result</summary>
 
-A Desktop sidebar delegation can skip the prompt hook. In that case the skill runs `node 'CLI' request context` to obtain the current session from the installed hook. It checks status and starts a missing goal through the hook before task work. Missing confirmation stops the workflow.
+A Desktop sidebar delegation can skip the prompt hook. In that case the skill runs `npx deadass request context` to obtain the current session from the installed hook. It checks status and starts a missing goal through the hook before task work. Missing confirmation stops the workflow.
 
-The skill runs `deadass request COMMAND --session ID` from the working directory. Read the current revision with `request status`. Include `--revision REV` on each mutation. Use `--revision none` for a new session. Editing, replacing, pausing and resuming invalidate old revisions. The skill uses a private temporary file for an objective, report or audit and passes its path with `--file`. The CLI queues a one-use `.deadass-request-*.json` file. The trusted `PostToolUse` hook reads the request, applies it and returns the result to Codex.
+The skill runs `npx deadass request COMMAND --session ID` from the working directory. Read the current revision with `request status`. Include `--revision REV` on each mutation. Use `--revision none` for a new session. Editing, replacing, pausing and resuming invalidate old revisions. The skill uses a private temporary file for an objective, report or audit and passes its path with `--file`. The CLI queues a one-use `.deadass-request-*.json` file. The trusted `PostToolUse` hook reads the request, applies it and returns the result to Codex.
 
 A queued request still needs the hook. If a request file remains, check the hook review and the working directory. Inspect the file privately before removing it. Check the current goal before you retry.
 
-Run each request alone with the exact installed CLI path and session ID supplied by the hook. Do setup, verification and cleanup in separate shell calls. The hook ignores shell examples and chained commands. Use request status to read the objective, status, usage, budget, reason, audit and blocker information. Other commands return only the fields needed for that operation.
+Run each request alone with the session ID from the hook. [npx](https://docs.npmjs.com/cli/v11/commands/npm-exec/) can run a local executable or download a package. If you do not trust the workspace or npm configuration, use the bundled CLI directly. If npx cannot launch Deadass, replace `npx deadass` with `node 'CLI'` for the session. Use the absolute CLI path from the hook. Never repeat a queued request or a rejected change through the fallback. Do setup, verification and cleanup in separate shell calls. The hook ignores shell examples and chained commands. Use request status to read the objective, status, usage, budget, reason, audit and blocker information. Other commands return only the fields needed for that operation.
 
 Keep these files and the plugin's `PLUGIN_DATA` directory private. The SQLite database `goals.sqlite` stores objectives and audit evidence. The CLI needs access to the same directory to see the plugin's goals.
 
@@ -102,13 +102,13 @@ Keep these files and the plugin's `PLUGIN_DATA` directory private. The SQLite da
 
 ## Report an unfinished pass
 
-Use one report before ending an unfinished pass. Substitute the hook values for CLI, ID and REV and provide a private JSON file at PATH.
+Use one report before ending an unfinished pass. Substitute the hook values for ID and REV and provide a private JSON file at PATH.
 
 | Command | File contents |
 |---|---|
-| `node 'CLI' request progress --session 'ID' --revision 'REV' --file 'PATH'` | `{"evidence":"Verified the migration against all 12 fixtures"}` |
-| `node 'CLI' request wait --session 'ID' --revision 'REV' --file 'PATH'` | `{"handle":"42","evidence":"ps -p 42 returned PID 42"}` |
-| `node 'CLI' request blocked --session 'ID' --revision 'REV' --file 'PATH'` | `{"key":"missing input","evidence":"The required input file is absent"}` |
+| `npx deadass request progress --session 'ID' --revision 'REV' --file 'PATH'` | `{"evidence":"Verified the migration against all 12 fixtures"}` |
+| `npx deadass request wait --session 'ID' --revision 'REV' --file 'PATH'` | `{"handle":"42","evidence":"ps -p 42 returned PID 42"}` |
+| `npx deadass request blocked --session 'ID' --revision 'REV' --file 'PATH'` | `{"key":"missing input","evidence":"The required input file is absent"}` |
 
 Recheck a blocker each pass. Use the same key for the same condition. Three consecutive passes with that blocker stop the goal. Duplicate reports in one pass count once. Resume starts a fresh count. Three automatic passes without new progress or a verified wait block the goal. A status message or a tool call alone cannot reset the count. The model must verify progress and poll a live handle before reporting a wait. A progress report needs a new tool observation. For waits, use `ps -p PID` or `kill -0 PID` in the same pass. The hook checks the reported PID and result. Unsupported polls cannot establish a wait. The plugin cannot prove the meaning of arbitrary evidence.
 

@@ -1,0 +1,35 @@
+name: Prepare the deadass release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: changesets-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Create or update the release pull request
+        if: hashFiles('.changeset/*.md', '!.changeset/README.md') != ''
+        uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          script: npm run version-packages
+          pr-title: Prepare the next deadass release
+          pr-draft: create
+          commit-message: "chore: Update the deadass release version and changelog"

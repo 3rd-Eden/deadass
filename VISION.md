@@ -19,12 +19,12 @@ The available Goal entry path can depend on the host model and its settings. A u
 
 ### In scope
 
-Provide the `$deadass` skill, local hooks, and the `deadass` Node CLI. Keep goal state per Codex session and support user controls, evidence checks, and bounded continuation.
+Provide the `$deadass` skill, local hooks, and the `deadass` Node CLI. Publish the CLI to npm from the same release as the plugin. Keep goal state per Codex session and support user controls, evidence checks, and bounded continuation.
 
 ### Out of scope
 
-Codex owns native slash commands and execution. This release excludes a Codex Rust fork, cloud-only hosts without local hooks, public plugin submission, and npm publication.
+Codex owns native slash commands and execution. This release excludes a Codex Rust fork, cloud-only hosts without local hooks, and public plugin submission.
 
 ## Success criteria
 
-A clean local install can continue an evidence-checked goal on the selected model and effort. User input and stop conditions take priority. The packaged CLI, lifecycle, and usage limits have observable checks.
+A clean local install can continue an evidence-checked goal on the selected model and effort. The agent can use `npx deadass` or the bundled CLI when npm is unavailable. Both use the same local hooks and session state. User input and stop conditions take priority. The packaged CLI, lifecycle, and usage limits have observable checks.

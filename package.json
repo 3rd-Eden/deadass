@@ -55,9 +55,37 @@
     "javascript"
   ],
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3rd-Eden/deadass.git"
+  },
   "license": "Apache-2.0",
-  "engines": {"node": ">=24"},
-  "bin": {"deadass": "./bin/deadass.mjs"},
-  "files": ["bin/", "hooks/", "skills/deadass/", "src/goal/", "src/plugin/", "plugin.json", ".codex-plugin/", "docs/source-map.md", "LICENSES/", "LICENSE", "NOTICE", "examples/marketplace/"],
-  "scripts": {"test": "node --test test/goal/*.test.mjs test/plugin/*.test.mjs"}
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "deadass": "./bin/deadass.mjs"
+  },
+  "files": [
+    "bin/",
+    "hooks/",
+    "skills/deadass/",
+    "src/goal/",
+    "src/plugin/",
+    "plugin.json",
+    ".codex-plugin/",
+    "docs/source-map.md",
+    "LICENSES/",
+    "LICENSE",
+    "NOTICE",
+    "examples/marketplace/"
+  ],
+  "scripts": {
+    "test": "node --test test/goal/*.test.mjs test/plugin/*.test.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version && node scripts/sync-plugin-versions.mjs && npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.2.0"
+  }
 }

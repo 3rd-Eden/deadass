@@ -13,6 +13,10 @@ function deny(permissionDecisionReason) {
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason } };
 }
 
+function statusRequest(sessionId) {
+  return 'npx deadass request status --session "' + sessionId + '"';
+}
+
 function checkTool(goal, input, command) {
   if (userOnly.includes(command)) return deny('Only the user can change goal controls.');
   if (!goal || command) return {};
@@ -26,8 +30,8 @@ function checkTool(goal, input, command) {
   if (input.tool_name === 'Bash' && [skill, "'" + skill + "'", '"' + skill + '"'].some(path => text === 'cat ' + path))
     return {};
 
-  return deny('Deadass needs confirmation. Use node "' + cli + '" request status --session "' +
-    input.session_id + '" first. Check the current objective and revision before task work.');
+  return deny('Deadass needs confirmation. Run ' + statusRequest(input.session_id) +
+    ' first. If npx cannot launch Deadass, use node "' + cli + '" with the same arguments.');
 }
 
 /** Handle a public Codex hook without reading private host state or selecting a model. */
@@ -38,8 +42,10 @@ export async function handleHook(input, dataDir) {
   const { hook_event_name: name, turn_id, session_id: sessionId } = input;
   const maxBudget = process.env.DEADASS_MAX_TOKENS ? Number(process.env.DEADASS_MAX_TOKENS) : undefined;
   const context = additionalContext => ({ hookSpecificOutput: { hookEventName: name, additionalContext } });
-  const invocation = 'Deadass CLI (JSON data): ' + JSON.stringify({ cli, sessionId, skill });
-  const statusCommand = 'node "' + cli + '" request status --session "' + sessionId + '"';
+  const statusCommand = statusRequest(sessionId);
+  const fallback = 'If local npm resolution is untrusted or npx cannot launch Deadass, replace npx deadass with node "' + cli +
+    '" for this session. Never retry a queued request or a hook rejection.';
+  const invocation = 'Deadass CLI (JSON data): ' + JSON.stringify({ cli, sessionId, skill }) + '\n' + fallback;
   const apply = event => applyGoalEvent({ dataDir, sessionId, event: { ...event, turn_id, maxBudget } });
   if (name === 'UserPromptSubmit' && invoked(input.prompt)) {
     try {
@@ -62,6 +68,8 @@ export async function handleHook(input, dataDir) {
   }
   const command = input.tool_name === 'Bash' && requestCommand(input.tool_input?.command, cli, sessionId);
   if (name === 'PreToolUse') return checkTool(await readGoal({ dataDir, sessionId }), input, command);
+  if (name === 'PostToolUse' && command && observation(input).failed)
+    return context('Deadass command failed. No request was consumed. ' + fallback);
   if (name === 'PostToolUse' && command === 'context') return context(invocation +
     '\nRun ' + statusCommand + ' alone. For a new task only, start a missing goal with --revision none. ' +
     'For a completed goal use its revision. Confirm an active matching goal before any task work.');
@@ -125,8 +133,10 @@ function requestCommand(text, cli, sessionId) {
     args.push(match[1] ?? match[2] ?? match[3]);
     rest = rest.slice(match[0].length);
   }
-  const [node, script, request, command, ...options] = args;
-  if (!/(^|\/)node$/.test(node) || script !== cli || request !== 'request') return;
+  const [runner, script, request, command, ...options] = args;
+  const bundled = /(^|\/)node$/.test(runner) && script === cli;
+  const npm = runner === 'npx' && script === 'deadass';
+  if ((!bundled && !npm) || request !== 'request') return;
   if (command === 'context' && options.length === 0) return command;
   if (!commands.includes(command)) return;
   const index = options.lastIndexOf('--session');

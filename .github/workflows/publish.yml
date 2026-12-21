@@ -1,0 +1,50 @@
+name: Publish deadass to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == '3rd-Eden/deadass' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check the release tag and plugin versions
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { name, version } = require('./package.json');
+          assert.equal(name, 'deadass');
+          assert.match(version, /^\d+\.\d+\.\d+$/);
+          assert.equal(process.env.RELEASE_TAG, 'v' + version);
+          for (const path of ['./plugin.json', './.codex-plugin/plugin.json']) {
+            const plugin = require(path);
+            assert.equal(plugin.name, name);
+            assert.equal(plugin.version, version);
+          }
+          NODE
+      - run: npm test
+      - name: Install and test the release archive
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/consumer" --offline --no-audit --no-fund "$RUNNER_TEMP"/deadass-*.tgz
+          DEADASS_PLUGIN_ROOT="$RUNNER_TEMP/consumer/node_modules/deadass" npm test
+      - name: Publish the tested archive with npm trusted publishing
+        run: npm publish "$RUNNER_TEMP"/deadass-*.tgz --access public --provenance

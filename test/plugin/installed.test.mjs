@@ -240,6 +240,49 @@ test('hook failure must block an explicit invocation', async () => {
   assert.equal(JSON.parse(stdout).decision, 'block');
 });
 
+test('npx and the bundled CLI share a goal through the trusted hooks', async function npmRequests(t) {
+  const { cwd, env, hook, request, tool, stop } = await session(t);
+  env.npm_config_offline = 'true';
+  env.npm_config_cache = join(cwd, 'cache');
+  await writeFile(join(cwd, 'package.json'), '{"private":true}');
+  await run('npm', ['install', '--install-links', '--no-audit', '--no-fund', root], { cwd, env });
+  const context = await run('npx', ['deadass', 'request', 'context'], { cwd, env });
+  const bootstrap = await tool('npx deadass request context', context.stdout);
+  assert.match(bootstrap.hookSpecificOutput.additionalContext, /npx deadass request status/);
+  const start = await hook('UserPromptSubmit', { prompt: '$deadass Verify the package' });
+  const command = 'npx deadass request status --session public-test';
+  assert.match(start.hookSpecificOutput.additionalContext, /npx deadass request status --session "public-test"/);
+  async function gate(command) {
+    return hook('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
+  }
+  for (const invalid of [command + ' && pwd', command + '-other', command.replace('deadass', 'other'),
+    command.replace('status', 'clear'), command.replace('npx', 'npx --yes')]) {
+    assert.equal((await gate(invalid)).hookSpecificOutput.permissionDecision, 'deny');
+  }
+  assert.deepEqual(await gate(command), {});
+  const { stdout } = await run('npx', command.split(' ').slice(1), { cwd, env });
+  const result = await tool(command, stdout);
+  assert.match(result.hookSpecificOutput.additionalContext, /"objective":"Verify the package"/);
+  assert.deepEqual(await gate('cat input'), {});
+  assert.match((await stop(false)).reason, /npx deadass request status/);
+  assert.equal((await request('status')).objective, 'Verify the package');
+});
+
+test('an offline npx failure permits bundled confirmation only after a real request', async function offline(t) {
+  const { cwd, env, hook, request, tool, cli } = await session(t);
+  env.npm_config_offline = 'true';
+  env.npm_config_cache = join(cwd, 'empty-cache');
+  await writeFile(join(cwd, 'package.json'), '{"private":true}');
+  await hook('UserPromptSubmit', { prompt: '$deadass Check offline' });
+  const command = 'npx deadass request status --session public-test';
+  await assert.rejects(run('npx', command.split(' ').slice(1), { cwd, env }), /ENOTCACHED/);
+  const failure = await tool(command, { exit_code: 1 });
+  assert.ok(failure.hookSpecificOutput.additionalContext.includes('node "' + cli + '"'));
+  const gate = await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'cat input' } });
+  assert.equal(gate.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal((await request('status')).objective, 'Check offline');
+});
+
 test('sidebar bootstrap needs a trusted hook and does not create a goal by itself', async t => {
   const { tool, request } = await session(t);
   const cli = join(root, 'bin/deadass.mjs');
